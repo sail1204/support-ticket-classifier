@@ -1,0 +1,761 @@
+<title>Ticket Classifier — Architecture</title>
+<style>
+  :root {
+    --bg: #F4F5F8;
+    --surface: #FFFFFF;
+    --surface-2: #ECEEF3;
+    --ink: #14171F;
+    --ink-muted: #545B6B;
+    --border: #D8DCE6;
+    --accent: #3454D6;
+    --accent-soft: #E7EAFB;
+    --accent-2: #12897A;
+    --accent-2-soft: #DFF3F0;
+    --warn: #B45309;
+    --warn-soft: #FBEEE0;
+    --code-bg: #ECEEF5;
+    --shadow: rgba(20, 23, 31, 0.08);
+    --font-mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Consolas, "Liberation Mono", monospace;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0D1117;
+      --surface: #151A22;
+      --surface-2: #1B212C;
+      --ink: #E7EAF2;
+      --ink-muted: #9BA3B6;
+      --border: #2A3140;
+      --accent: #8393FF;
+      --accent-soft: rgba(131, 147, 255, 0.14);
+      --accent-2: #34D6C0;
+      --accent-2-soft: rgba(52, 214, 192, 0.13);
+      --warn: #F2A65A;
+      --warn-soft: rgba(242, 166, 90, 0.14);
+      --code-bg: #10141B;
+      --shadow: rgba(0, 0, 0, 0.45);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0D1117;
+    --surface: #151A22;
+    --surface-2: #1B212C;
+    --ink: #E7EAF2;
+    --ink-muted: #9BA3B6;
+    --border: #2A3140;
+    --accent: #8393FF;
+    --accent-soft: rgba(131, 147, 255, 0.14);
+    --accent-2: #34D6C0;
+    --accent-2-soft: rgba(52, 214, 192, 0.13);
+    --warn: #F2A65A;
+    --warn-soft: rgba(242, 166, 90, 0.14);
+    --code-bg: #10141B;
+    --shadow: rgba(0, 0, 0, 0.45);
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 15.5px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 40px 24px 72px; }
+
+  header { margin-bottom: 40px; }
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 10px;
+  }
+  h1 {
+    font-family: var(--font-mono);
+    font-size: clamp(26px, 3.4vw, 36px);
+    font-weight: 600;
+    line-height: 1.15;
+    margin: 0 0 12px;
+    text-wrap: balance;
+    letter-spacing: -0.01em;
+  }
+  header .sub {
+    max-width: 62ch;
+    color: var(--ink-muted);
+    font-size: 16.5px;
+    margin: 0;
+  }
+  header .sub code { font-family: var(--font-mono); font-size: 0.92em; }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 28px 28px 32px;
+    margin-bottom: 28px;
+    box-shadow: 0 1px 2px var(--shadow);
+  }
+  h2 {
+    font-family: var(--font-mono);
+    font-size: 19px;
+    font-weight: 600;
+    margin: 0 0 6px;
+    letter-spacing: -0.005em;
+  }
+  .lede {
+    color: var(--ink-muted);
+    max-width: 72ch;
+    margin: 0 0 20px;
+    font-size: 15px;
+  }
+  .lede code { font-family: var(--font-mono); font-size: 0.92em; color: var(--ink); }
+
+  /* --- legend --- */
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+    margin-bottom: 18px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i {
+    width: 11px; height: 11px; border-radius: 3px; display: inline-block;
+    border: 1.5px solid currentColor;
+  }
+  .legend .c-main { color: var(--accent); }
+  .legend .c-eval { color: var(--accent-2); }
+  .legend .c-input { color: var(--warn); }
+
+  /* --- diagram --- */
+  figure { margin: 0; }
+  .diagram-scroll {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-2);
+    padding: 6px;
+  }
+  svg.pipeline { display: block; width: 100%; min-width: 760px; height: auto; }
+  .node rect { fill: var(--surface); stroke-width: 1.6; cursor: pointer; }
+  .node.c-main rect { stroke: var(--accent); }
+  .node.c-eval rect { stroke: var(--accent-2); }
+  .node.c-input rect { stroke: var(--warn); }
+  .node:hover rect { fill: var(--surface-2); }
+  .node:focus { outline: none; }
+  .node:focus-visible rect { stroke-width: 3; }
+  .node.is-active rect { fill: var(--accent-soft); }
+  .node.c-eval.is-active rect { fill: var(--accent-2-soft); }
+  .node.c-input.is-active rect { fill: var(--warn-soft); }
+  .node text.title { font-family: var(--font-mono); font-size: 12.5px; font-weight: 600; fill: var(--ink); }
+  .node text.sub { font-family: var(--font-sans); font-size: 10.5px; fill: var(--ink-muted); }
+  .edge { fill: none; stroke: var(--ink-muted); stroke-width: 1.3; opacity: 0.65; }
+  .edge.dashed { stroke-dasharray: 5 4; stroke: var(--accent-2); opacity: 0.85; }
+  .edge-label { font-family: var(--font-mono); font-size: 10.5px; fill: var(--ink-muted); }
+  .edge-label.eval-label { fill: var(--accent-2); }
+
+  figcaption {
+    font-size: 12.5px;
+    color: var(--ink-muted);
+    margin-top: 10px;
+  }
+
+  /* --- detail panel --- */
+  .detail {
+    margin-top: 20px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px 20px;
+    background: var(--surface-2);
+    min-height: 108px;
+  }
+  .detail .placeholder { color: var(--ink-muted); font-size: 14px; }
+  .detail .d-title {
+    font-family: var(--font-mono);
+    font-size: 15px;
+    font-weight: 600;
+    margin: 0 0 4px;
+  }
+  .detail .d-meta {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-muted);
+    margin: 0 0 12px;
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .detail .d-meta b { color: var(--ink); font-weight: 500; }
+  .detail .d-desc { margin: 0 0 14px; font-size: 14.5px; max-width: 72ch; }
+  .detail pre {
+    margin: 0;
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    overflow-x: auto;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 1.55;
+  }
+
+  /* --- lab section --- */
+  .lab-controls {
+    display: flex;
+    gap: 28px;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    margin-bottom: 22px;
+    padding: 16px 18px;
+    background: var(--warn-soft);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  .lab-controls label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .lab-controls select, .lab-controls input[type="range"] { accent-color: var(--warn); }
+  .lab-controls select {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    text-transform: none;
+    letter-spacing: normal;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 8px 10px;
+    max-width: 380px;
+  }
+  .lab-controls .range-row { display: flex; align-items: center; gap: 10px; }
+  .lab-controls input[type="range"] { width: 160px; }
+  .lab-controls .kval { color: var(--ink); font-size: 13px; text-transform: none; }
+
+  .lab-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+  @media (max-width: 820px) {
+    .lab-grid { grid-template-columns: 1fr; }
+  }
+  .lab-card {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px 20px;
+    background: var(--surface-2);
+    min-width: 0;
+  }
+  .lab-card h3 {
+    font-family: var(--font-mono);
+    font-size: 13.5px;
+    font-weight: 600;
+    margin: 0 0 4px;
+  }
+  .lab-card .small { color: var(--ink-muted); font-size: 12.5px; margin: 0 0 14px; }
+
+  ol.results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  ol.results li {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .r-top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+  .r-subject { font-size: 13.5px; font-weight: 500; }
+  .r-score { font-family: var(--font-mono); font-size: 11.5px; color: var(--accent); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .r-queue { font-family: var(--font-mono); font-size: 11px; color: var(--ink-muted); margin-top: 3px; }
+  .r-bar { height: 4px; border-radius: 2px; background: var(--border); margin-top: 8px; overflow: hidden; }
+  .r-bar-fill { height: 100%; background: var(--accent); border-radius: 2px; }
+
+  pre.prompt {
+    margin: 0;
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.6;
+    max-height: 420px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  /* --- footer / mapping table --- */
+  footer h2 { margin-bottom: 6px; }
+  footer > .lede { margin-bottom: 18px; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; min-width: 620px; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  thead th {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ink-muted);
+    background: var(--surface-2);
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  td.mono, th.mono { font-family: var(--font-mono); font-size: 12px; }
+  tbody tr:hover { background: var(--surface-2); }
+</style>
+
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Architecture · learn-evals</p>
+    <h1>Ticket Classification Agent</h1>
+    <p class="sub">
+      A RAG-style few-shot classifier: given a new support ticket, it retrieves similar
+      past tickets from a labeled dataset, shows them to Claude as worked examples, and
+      asks for a structured prediction — <code>queue</code>, <code>priority</code>,
+      <code>type</code>, <code>tags</code>. Click any box below to see what it does and
+      where it lives in code.
+    </p>
+  </header>
+
+  <section class="panel" aria-labelledby="pipeline-heading">
+    <h2 id="pipeline-heading">Pipeline</h2>
+    <p class="lede">
+      The dataset splits into two parts the moment it's loaded, and that split is the
+      whole ballgame: the <b style="color:var(--ink)">Reference Pool</b> is searchable,
+      the <b style="color:var(--ink)">Eval Set</b> is not — it travels straight to
+      grading, dashed, without ever touching the retrieval index. That's what stops the
+      system from being tested on tickets it could have retrieved the answer for.
+    </p>
+    <div class="legend">
+      <span><i class="c-main"></i>main pipeline</span>
+      <span><i class="c-eval"></i>held-out / grading</span>
+      <span><i class="c-input"></i>live input</span>
+    </div>
+
+    <figure>
+      <div class="diagram-scroll">
+        <svg class="pipeline" viewBox="0 0 1260 360" role="img"
+             aria-label="Pipeline diagram: the Dataset splits into a Reference Pool, which feeds a TF-IDF Retrieval Index, and a held-out Eval Set, which bypasses retrieval and goes straight to the Eval Harness. A New Ticket queries the Retrieval Index and is combined with the top-k retrieved examples in the Prompt Builder, which calls the selected LLM Provider (Claude, OpenAI, or Gemini) to produce Predicted Labels. Predicted Labels are compared against the Eval Set's ground truth in the Eval Harness.">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="var(--ink-muted)"></path>
+            </marker>
+            <marker id="arrow-eval" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="var(--accent-2)"></path>
+            </marker>
+          </defs>
+
+          <!-- edges (drawn first, under nodes) -->
+          <line class="edge" x1="150" y1="184" x2="204" y2="184" marker-end="url(#arrow)"></line>
+          <text class="edge-label" x="177" y="176" text-anchor="middle">split ~95%</text>
+
+          <line class="edge" x1="88" y1="214" x2="205" y2="298" marker-end="url(#arrow)"></line>
+          <text class="edge-label" x="100" y="255" text-anchor="start">split ~5%</text>
+
+          <polyline class="edge" points="515,60 515,148" marker-end="url(#arrow)"></polyline>
+          <text class="edge-label" x="522" y="105" text-anchor="start">query</text>
+
+          <polyline class="edge" points="600,34 735,34 735,148" marker-end="url(#arrow)"></polyline>
+          <text class="edge-label" x="666" y="26" text-anchor="middle">ticket text</text>
+
+          <line class="edge" x1="380" y1="184" x2="424" y2="184" marker-end="url(#arrow)"></line>
+          <text class="edge-label" x="402" y="176" text-anchor="middle">searches</text>
+
+          <line class="edge" x1="600" y1="184" x2="644" y2="184" marker-end="url(#arrow)"></line>
+          <text class="edge-label" x="622" y="176" text-anchor="middle">top-k</text>
+
+          <line class="edge" x1="820" y1="184" x2="864" y2="184" marker-end="url(#arrow)"></line>
+          <text class="edge-label" x="842" y="176" text-anchor="middle">prompt</text>
+
+          <line class="edge" x1="1040" y1="184" x2="1074" y2="184" marker-end="url(#arrow)"></line>
+          <text class="edge-label" x="1057" y="176" text-anchor="middle">predicts</text>
+
+          <polyline class="edge" points="1165,214 1165,250 955,250 955,280" marker-end="url(#arrow)"></polyline>
+          <text class="edge-label" x="1060" y="243" text-anchor="middle">compares</text>
+
+          <line class="edge dashed" x1="380" y1="316" x2="864" y2="316" marker-end="url(#arrow-eval)"></line>
+          <text class="edge-label eval-label" x="622" y="308" text-anchor="middle">ground truth — never searched</text>
+
+          <!-- nodes -->
+          <g class="node c-input" id="node-newticket" tabindex="0" role="button" aria-label="New Ticket node — show details">
+            <rect x="430" y="8" width="170" height="52" rx="9"></rect>
+            <text class="title" x="515" y="30" text-anchor="middle">New Ticket</text>
+            <text class="sub" x="515" y="46" text-anchor="middle">user input</text>
+          </g>
+
+          <g class="node c-main" id="node-dataset" tabindex="0" role="button" aria-label="Dataset node — show details">
+            <rect x="10" y="154" width="140" height="60" rx="9"></rect>
+            <text class="title" x="80" y="180" text-anchor="middle">Dataset</text>
+            <text class="sub" x="80" y="198" text-anchor="middle">20,000 tickets</text>
+          </g>
+
+          <g class="node c-main" id="node-pool" tabindex="0" role="button" aria-label="Reference Pool node — show details">
+            <rect x="210" y="154" width="170" height="60" rx="9"></rect>
+            <text class="title" x="295" y="180" text-anchor="middle">Reference Pool</text>
+            <text class="sub" x="295" y="198" text-anchor="middle">~95% · searchable</text>
+          </g>
+
+          <g class="node c-main" id="node-retrieval" tabindex="0" role="button" aria-label="Retrieval Index node — show details">
+            <rect x="430" y="154" width="170" height="60" rx="9"></rect>
+            <text class="title" x="515" y="180" text-anchor="middle">Retrieval Index</text>
+            <text class="sub" x="515" y="198" text-anchor="middle">TF-IDF · cosine sim.</text>
+          </g>
+
+          <g class="node c-main" id="node-promptbuilder" tabindex="0" role="button" aria-label="Prompt Builder node — show details">
+            <rect x="650" y="154" width="170" height="60" rx="9"></rect>
+            <text class="title" x="735" y="180" text-anchor="middle">Prompt Builder</text>
+            <text class="sub" x="735" y="198" text-anchor="middle">few-shot assembly</text>
+          </g>
+
+          <g class="node c-main" id="node-claudeapi" tabindex="0" role="button" aria-label="LLM Provider node — show details">
+            <rect x="870" y="154" width="170" height="60" rx="9"></rect>
+            <text class="title" x="955" y="180" text-anchor="middle">LLM Provider</text>
+            <text class="sub" x="955" y="198" text-anchor="middle">Claude / OpenAI / Gemini</text>
+          </g>
+
+          <g class="node c-main" id="node-predicted" tabindex="0" role="button" aria-label="Predicted Labels node — show details">
+            <rect x="1080" y="154" width="170" height="60" rx="9"></rect>
+            <text class="title" x="1165" y="180" text-anchor="middle">Predicted Labels</text>
+            <text class="sub" x="1165" y="198" text-anchor="middle">queue/priority/type/tags</text>
+          </g>
+
+          <g class="node c-eval" id="node-evalset" tabindex="0" role="button" aria-label="Eval Set node — show details">
+            <rect x="210" y="286" width="170" height="60" rx="9"></rect>
+            <text class="title" x="295" y="312" text-anchor="middle">Eval Set</text>
+            <text class="sub" x="295" y="330" text-anchor="middle">~5% · held out</text>
+          </g>
+
+          <g class="node c-eval" id="node-evalharness" tabindex="0" role="button" aria-label="Eval Harness node — show details">
+            <rect x="870" y="286" width="170" height="60" rx="9"></rect>
+            <text class="title" x="955" y="312" text-anchor="middle">Eval Harness</text>
+            <text class="sub" x="955" y="330" text-anchor="middle">accuracy + confusion</text>
+          </g>
+        </svg>
+      </div>
+      <figcaption>
+        Left-to-right: a new ticket queries the retrieval index built from the Reference
+        Pool; the top-k matches feed the Prompt Builder alongside the ticket itself; Claude
+        returns structured labels; the Eval Harness grades those labels against the Eval
+        Set, which the retrieval index never sees.
+      </figcaption>
+    </figure>
+
+    <div class="detail" id="detail" aria-live="polite">
+      <p class="placeholder">Click a box in the diagram above to see what it does, which file implements it, and a short excerpt.</p>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="lab-heading">
+    <h2 id="lab-heading">Try it yourself</h2>
+    <p class="lede">
+      This section runs a real, small-scale version of retrieval and prompt assembly
+      <b style="color:var(--ink)">in your browser</b>, over 40 real tickets sampled from
+      the dataset (one "new ticket" at a time, held out from the other 39 exactly like
+      the Eval Set is held out from the Reference Pool). The similarity scoring below is
+      genuine TF-IDF + cosine similarity — the same algorithm <code style="font-family:var(--font-mono)">retrieval.py</code>
+      runs, just over a smaller corpus so it can run instantly without a server.
+    </p>
+    <p class="lede" style="background:var(--warn-soft); border:1px solid var(--border); border-radius:8px; padding:12px 16px; color:var(--ink); font-size:13.5px;">
+      <b>This lab is a simulation, not the live system.</b> It has no server and never
+      calls an LLM — that's what makes it instant. For a <em>real</em> classification —
+      typed into a textbox, searched against the actual ~19,000-ticket pool, with a real
+      LLM call and the real prompt it was sent — run
+      <code style="font-family:var(--font-mono)">python3 -m ticket_classifier.web</code>
+      locally and open <code style="font-family:var(--font-mono)">http://127.0.0.1:5050</code>.
+      It reuses <code style="font-family:var(--font-mono)">classify_ticket()</code> from
+      <code style="font-family:var(--font-mono)">classify.py</code> directly — the exact
+      function this diagram and <code style="font-family:var(--font-mono)">eval.py</code>
+      both rely on. A dropdown at the top lets you pick <b>Claude, OpenAI, or Gemini</b> per
+      request — each provider's API key stays server-side the whole time, whichever one you use.
+    </p>
+
+    <div class="lab-controls">
+      <label for="ticketSelect">Simulate a new ticket
+        <select id="ticketSelect"></select>
+      </label>
+      <label for="kSlider">Examples to retrieve (k)
+        <span class="range-row">
+          <input type="range" id="kSlider" min="1" max="10" value="5">
+          <span class="kval"><span id="kValue">5</span> examples</span>
+        </span>
+      </label>
+    </div>
+
+    <div class="lab-grid">
+      <div class="lab-card">
+        <h3>Retrieval Index — top-k neighbors</h3>
+        <p class="small">Highest cosine similarity to the selected ticket, among the other 39.</p>
+        <ol class="results" id="retrievalResults"></ol>
+      </div>
+      <div class="lab-card">
+        <h3>Assembled Prompt</h3>
+        <p class="small">What <code style="font-family:var(--font-mono)">build_prompt()</code> hands to Claude — taxonomy rules, k worked examples, then the new ticket.</p>
+        <pre class="prompt" id="promptPreview"></pre>
+      </div>
+    </div>
+  </section>
+
+  <footer class="panel">
+    <h2>Where this lives in code</h2>
+    <p class="lede">Every box above maps to exactly one file and function — no guessing which script does what.</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Diagram box</th><th class="mono">File</th><th class="mono">Function</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Dataset</td><td class="mono">ticket_classifier/data.py</td><td class="mono">load_dataset()</td></tr>
+          <tr><td>Reference Pool / Eval Set</td><td class="mono">ticket_classifier/data.py</td><td class="mono">split_pool_and_eval()</td></tr>
+          <tr><td>New Ticket</td><td class="mono">ticket_classifier/classify.py</td><td class="mono">CLI args (--subject/--body)</td></tr>
+          <tr><td>Retrieval Index</td><td class="mono">ticket_classifier/retrieval.py</td><td class="mono">TicketRetriever.top_k()</td></tr>
+          <tr><td>Prompt Builder</td><td class="mono">ticket_classifier/classify.py</td><td class="mono">build_prompt()</td></tr>
+          <tr><td>LLM Provider</td><td class="mono">ticket_classifier/providers.py</td><td class="mono">call_llm()</td></tr>
+          <tr><td>Predicted Labels</td><td class="mono">ticket_classifier/classify.py</td><td class="mono">return value of classify_ticket()</td></tr>
+          <tr><td>Eval Harness</td><td class="mono">ticket_classifier/eval.py</td><td class="mono">run_eval()</td></tr>
+          <tr><td>Taxonomy (feeds Prompt Builder + schema)</td><td class="mono">ticket_classifier/config.py</td><td class="mono">module constants</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---- taxonomy, mirrored verbatim from ticket_classifier/config.py ----
+  var QUEUES = ["Technical Support","Customer Service","Billing and Payments","Product Support",
+    "IT Support","Returns and Exchanges","Sales and Pre-Sales","Human Resources",
+    "Service Outages and Maintenance","General Inquiry"];
+  var PRIORITIES = ["low", "medium", "high"];
+  var TYPES = ["Incident", "Request", "Problem", "Change"];
+
+  // ---- detail panel content, one entry per diagram node ----
+  var DETAIL = {
+    "node-dataset": {
+      title: "Dataset", file: "ticket_classifier/data.py", fn: "load_dataset()",
+      desc: "Loads the 20,000-row CSV of real, labeled support tickets — subject, body, queue, priority, type, and up to 8 tags — that everything else in this system is built on.",
+      code: "def load_dataset() -> pd.DataFrame:\n    return pd.read_csv(config.DATA_PATH)"
+    },
+    "node-pool": {
+      title: "Reference Pool", file: "ticket_classifier/data.py", fn: "split_pool_and_eval()",
+      desc: "About 95% of the dataset. This is the only data the retrieval index is allowed to search — it supplies the few-shot examples shown to Claude.",
+      code: "pool, eval_set = train_test_split(\n    df, test_size=config.EVAL_HOLDOUT_FRACTION,\n    random_state=config.RANDOM_SEED,\n)"
+    },
+    "node-evalset": {
+      title: "Eval Set", file: "ticket_classifier/data.py", fn: "split_pool_and_eval()",
+      desc: "The remaining ~5%, held out and never indexed. Its true labels stay hidden from the model and are used only afterward, by the Eval Harness, to grade predictions — this is what stops the system from retrieving the answer to its own test.",
+      code: "# eval_set never touches TicketRetriever —\n# it only reaches eval.py's run_eval()"
+    },
+    "node-newticket": {
+      title: "New Ticket", file: "ticket_classifier/classify.py", fn: "CLI args (--subject / --body)",
+      desc: "The ticket you actually want classified — typed at the command line for a single prediction, or supplied automatically by the Eval Harness during a scored run.",
+      code: "parser.add_argument(\"--subject\", required=True)\nparser.add_argument(\"--body\", required=True)"
+    },
+    "node-retrieval": {
+      title: "Retrieval Index", file: "ticket_classifier/retrieval.py", fn: "TicketRetriever.top_k()",
+      desc: "Turns every ticket in the Reference Pool into a TF-IDF vector — a weighting of its words by how distinctive they are — then finds the k tickets most similar to the new one by cosine similarity. Same algorithm powering the live demo below.",
+      code: "vectorizer = TfidfVectorizer()\nmatrix = vectorizer.fit_transform(pool_text)\n\ndef top_k(ticket_text, k):\n    q = vectorizer.transform([ticket_text])\n    sims = cosine_similarity(q, matrix)[0]\n    return pool.iloc[sims.argsort()[::-1][:k]]"
+    },
+    "node-promptbuilder": {
+      title: "Prompt Builder", file: "ticket_classifier/classify.py", fn: "build_prompt()",
+      desc: "Assembles one prompt: the taxonomy rules from config.py, the k retrieved tickets as worked examples (real subject/body → real labels), then the new ticket to classify. See the live version of this below.",
+      code: "def build_prompt(ticket, examples):\n    return SYSTEM_TEMPLATE.format(\n        queues=config.QUEUES, examples=examples,\n        ticket=ticket,\n    )"
+    },
+    "node-claudeapi": {
+      title: "LLM Provider", file: "ticket_classifier/providers.py", fn: "call_llm(provider, prompt, client, model=None)",
+      desc: "Sends the prompt to whichever provider AND model the web UI's two dropdowns select — Claude, OpenAI, or Gemini, each with a curated model list (config.PROVIDER_MODELS) — each with a schema constraining queue/priority/type to the real taxonomy, so no provider can invent a category that doesn't exist in the dataset. model=None resolves to that provider's first (default) model. One normalized {queue, priority, type, tags} dict comes back regardless of which provider/model answered; classify.py never touches an SDK directly.",
+      code: "def call_llm(provider, prompt, client, model=None):\n    # dispatches to _call_claude / _call_openai / _call_gemini —\n    # each provider's structured-output mechanism differs, but\n    # every one returns the same normalized dict shape.\n    resolved_model = model or config.PROVIDER_MODELS[provider][0]\n    return _CALLERS[provider](prompt, client, resolved_model)"
+    },
+    "node-predicted": {
+      title: "Predicted Labels", file: "ticket_classifier/classify.py", fn: "return value of classify_ticket()",
+      desc: "The structured prediction — queue, priority, type, and a list of tags — parsed straight out of Claude's schema-constrained JSON response. No regex, no guessing at format.",
+      code: "return json.loads(response.content[0].text)\n# -> {\"queue\": ..., \"priority\": ..., \"type\": ..., \"tags\": [...]}"
+    },
+    "node-evalharness": {
+      title: "Eval Harness", file: "ticket_classifier/eval.py", fn: "run_eval()",
+      desc: "Runs the whole pipeline above on every ticket in the Eval Set, compares predictions to the real labels, and reports per-field accuracy, a Queue confusion matrix, and tag overlap (tags are free-text, so they're graded by overlap, not exact match).",
+      code: "for _, ticket in eval_set.iterrows():\n    pred = classify_ticket(ticket.subject, ticket.body)\n    record_accuracy(pred, ticket)"
+    }
+  };
+
+  var detailEl = document.getElementById("detail");
+  var activeNode = null;
+
+  function showDetail(id) {
+    var d = DETAIL[id];
+    if (!d) return;
+    if (activeNode) activeNode.classList.remove("is-active");
+    var g = document.getElementById(id);
+    if (g) { g.classList.add("is-active"); activeNode = g; }
+    detailEl.innerHTML =
+      '<p class="d-title">' + d.title + '</p>' +
+      '<p class="d-meta"><span>file: <b>' + d.file + '</b></span><span>fn: <b>' + d.fn + '</b></span></p>' +
+      '<p class="d-desc">' + d.desc + '</p>' +
+      '<pre>' + escapeHtml(d.code) + '</pre>';
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  Object.keys(DETAIL).forEach(function (id) {
+    var g = document.getElementById(id);
+    if (!g) return;
+    g.addEventListener("click", function () { showDetail(id); });
+    g.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showDetail(id); }
+    });
+  });
+
+  // ---- sample tickets (real data, 40 rows sampled from the CSV) ----
+  var TICKETS = [{"subject": "Strategic Approaches for Enhancing Brand Development Today", "body": "I am contacting you to seek digital strategy suggestions that can aid in enhancing the growth of our brands, Mesh-Netzwerk and Smart-Medizinspender. Could you offer any advice or insights?", "queue": "IT Support", "priority": "medium", "type": "Request", "tags": ["Strategy", "Digital", "Growth", "Brand", "Guidance"]}, {"subject": "Security Breach", "body": "Incident of unauthorized access has compromised the security of medical data. Passwords have been strengthened and antivirus software has been updated.", "queue": "Technical Support", "priority": "high", "type": "Incident", "tags": ["Security", "Virus", "IT", "Tech Support"]}, {"subject": "Problem with Digital Health Tools", "body": "There has been an unexpected outage impacting essential tools. Potential reasons might be network issues or system overload.", "queue": "Service Outages and Maintenance", "priority": "high", "type": "Incident", "tags": ["Outage", "Network", "Performance", "Disruption", "IT", "Tech Support"]}, {"subject": "Assistance Required for Connectivity Issues on SaaS Platform", "body": "Customers are facing connectivity problems with our SaaS platform, likely due to server overload. Despite increasing server capacity and reviewing logs, the issues continue. Assistance in resolving this is needed.", "queue": "IT Support", "priority": "medium", "type": "Problem", "tags": ["Network", "Performance", "Outage", "IT", "Tech Support"]}, {"subject": "Report on Unforeseen System Crash", "body": "An unexpected system crash happened suddenly, which might be related to a software update.", "queue": "Service Outages and Maintenance", "priority": "high", "type": "Incident", "tags": ["Crash", "Technical", "Outage", "Bug", "Resolution", "Investigation"]}, {"subject": "Docker Support", "body": "Can you provide information on using Docker for data analytics in financial investment optimization? I would like to learn more about it.", "queue": "Billing and Payments", "priority": "medium", "type": "Request", "tags": ["IT", "Tech Support", "Feature"]}, {"subject": "Concerns About Mobile App Performance", "body": "A significant glitch is leading to the crash of the project management app on both iOS and Android devices following the latest software updates. Efforts to resolve the issue by clearing caches and reinstalling the app have been unsuccessful.", "queue": "Product Support", "priority": "medium", "type": "Incident", "tags": ["Performance", "Bug", "Crash", "IT", "Tech Support"]}, {"subject": "Medical Data Encryption Issue Arisen Post Update", "body": "Encryption has stopped working unexpectedly. It could be due to a recent Linux Mint update that may be incompatible. I have already updated Airtable and reviewed the settings on Discord and Signal.", "queue": "Billing and Payments", "priority": "low", "type": "Problem", "tags": ["Technical", "Security", "Bug", "Update", "Encryption", "Documentation"]}, {"subject": "Support for Webcam and Hardware Devices", "body": "I would like to request the integration of webcam and hardware device compatibility with the project management software-as-a-service (SaaS) platform to boost collaboration features and enhance user experience.", "queue": "General Inquiry", "priority": "low", "type": "Change", "tags": ["Technical", "Hardware", "Collaboration", "Feature", "Integration", "UserExperience"]}, {"subject": "Support for Integrating Tools for Enhanced Project Management", "body": "Could you assist me in integrating various tools for better project management and workflow automation in our current SaaS platform? I would be grateful for detailed information on how to do this smoothly. Please offer any advice or assistance you can provide.", "queue": "Technical Support", "priority": "medium", "type": "Change", "tags": ["Technical", "Integration", "Guidance", "Documentation", "Workflow", "SaaS", "ProjectManagement"]}, {"subject": "Investment Optimization Model Encountered Issues Due to Data Analytics Shortfall", "body": "Investment optimization model encountered a problem owing to inadequate data analytics integration.", "queue": "Sales and Pre-Sales", "priority": "medium", "type": "Incident", "tags": ["Technical", "Bug", "Performance", "Documentation", "Feedback"]}, {"subject": "Update Integration Settings for Compatibility Across Devices in Software for Project Management Workflows to Ensure Seamless Operations", "body": "Request an update on the integration settings to ensure compatibility across various devices for the software project management workflows to guarantee seamless operations.", "queue": "Product Support", "priority": "low", "type": "Change", "tags": ["Feature", "Documentation", "IT", "Tech Support"]}, {"subject": "Sudden failure of Discord Moodle integration", "body": "The connection between Discord and Moodle has unexpectedly stopped working. I have restarted the servers and reviewed the logs.", "queue": "Human Resources", "priority": "medium", "type": "Incident", "tags": ["Technical", "Integration", "Crash", "Bug", "Documentation"]}, {"subject": "Support Concerning Marketing Firm", "body": "The marketing firm observed a drop in client engagement metrics due to ineffective digital strategies.", "queue": "Returns and Exchanges", "priority": "medium", "type": "Problem", "tags": ["Feedback", "Tech Support", "Performance"]}, {"subject": "Campaign Performance Improvement Required", "body": "The campaign showed low engagement and a decline in conversions, likely due to inefficient targeting and ad content.", "queue": "Customer Service", "priority": "low", "type": "Problem", "tags": ["Campaign", "Performance", "Adjustment", "Strategy", "Issue"]}, {"subject": "Inquiring About Zoho CRM Integration Capabilities", "body": "I am keen on integrating the Zoho CRM SaaS solution into our system. Could you provide details on the integration capabilities? I would like to know the process and the potential benefits.", "queue": "Human Resources", "priority": "low", "type": "Request", "tags": ["Feature", "Feedback", "Sales", "IT", "Tech Support"]}, {"subject": "Problem with Audio Input", "body": "I am encountering an audio input issue with my Rode NT-USB Mini microphone using OBS Studio version 27 on Ubuntu. I have restarted the devices, checked the connections, and adjusted the audio settings.", "queue": "Product Support", "priority": "medium", "type": "Incident", "tags": ["Bug", "Hardware", "Performance", "Tech Support"]}, {"subject": "Boosting Brand Growth Through Digital Strategies", "body": "Is it possible to get details on how digital strategies can enhance brand growth for a marketing agency?", "queue": "Returns and Exchanges", "priority": "medium", "type": "Request", "tags": ["Feedback", "Sales", "Tech Support"]}, {"subject": "Boosting Brand Growth for Tech Products", "body": "Which digital strategies are most effective for driving brand growth in tech products? I require assistance with crafting robust brand growth strategies for tech products.", "queue": "General Inquiry", "priority": "low", "type": "Request", "tags": ["Customer", "Strategy", "Marketing", "Tech", "Discussion", "Call", "Account", "Engagement"]}, {"subject": "Enquiry for Pricing Details on Digital Strategy Services", "body": "I am inquiring about the pricing for your digital strategy services. Could you kindly offer more information?", "queue": "Billing and Payments", "priority": "medium", "type": "Request", "tags": ["Sales", "Pricing", "Digital", "Strategy", "Information", "PricingDetailsService", "Discussion", "CallScheduling"]}, {"subject": "Issue Encountered with Data Analytics Tools", "body": "There has been an ongoing problem with the data analytics tools which is impacting the investment optimization processes.", "queue": "Human Resources", "priority": "low", "type": "Incident", "tags": ["Bug", "Performance", "Feature", "IT", "Tech Support"]}, {"subject": "Medical Data Security Measures", "body": "Can provide detailed solutions for securing medical data in hospital infrastructure?", "queue": "Sales and Pre-Sales", "priority": "medium", "type": "Request", "tags": ["Security", "IT", "Tech Support", "Documentation"]}, {"subject": "Revise Digital Marketing Tactics to Boost Brand Expansion and Customer Engagement", "body": "Optimize digital marketing tool strategies to boost brand growth and customer engagement. Introduce new SEO methods, social media promotions, and content creation. Enhance brand visibility and customer interaction to drive business growth.", "queue": "IT Support", "priority": "low", "type": "Change", "tags": ["Feedback", "Sales", "Feature", "Documentation"]}, {"subject": "Concerns About Software and Hardware Compatibility", "body": "Marketing agency's digital strategies are being impeded by software and hardware compatibility issues. However, high-priority tools are now functioning smoothly following recent updates.", "queue": "Technical Support", "priority": "high", "type": "Incident", "tags": ["Bug", "Hardware", "Performance", "Feature", "IT", "Tech Support"]}, {"subject": "Enhance Project Management Software", "body": "Incorporate WhatsApp real-time updates for better collaboration and feature improvements in the project management software.", "queue": "Customer Service", "priority": "medium", "type": "Change", "tags": ["Feature", "Feedback", "Documentation"]}, {"subject": "Problem Identified with Digital Ad Campaign's Engagement Metrics", "body": "The digital ad campaign managed by the marketing agency did not achieve the expected engagement metrics due to targeting issues and recent algorithm changes.", "queue": "Customer Service", "priority": "medium", "type": "Incident", "tags": ["Bug", "Performance", "Feedback", "Tech Support"]}, {"subject": "Seeking Recommendations for Data Analytics Tools for Financial Investments", "body": "I require advice on data analytics tools for financial investments. Could you suggest some tools that would assist me in making informed decisions? I am specifically interested in a tool that can aid me in my investment analysis.", "queue": "Sales and Pre-Sales", "priority": "low", "type": "Request", "tags": ["Technical", "Product", "Feedback", "Guidance", "Documentation"]}, {"subject": "Insufficient Encryption Led to Data Breach; Updated Passwords and Conducted Security Scans", "body": "A data breach happened because of inadequate encryption. I've changed my passwords and ran security checks.", "queue": "Returns and Exchanges", "priority": "medium", "type": "Problem", "tags": ["Security", "Breach", "Encryption", "Account", "Follow-Up"]}, {"subject": "Financial Support", "body": "Looking for assistance with data analytics to optimize investments in financial services for better returns and growth.", "queue": "General Inquiry", "priority": "low", "type": "Request", "tags": ["Sales", "Feedback", "Account"]}, {"subject": "Problem with Service Down", "body": "Facing service disruption impacting project management. Recent updates and integrations might be causing errors.", "queue": "Service Outages and Maintenance", "priority": "medium", "type": "Problem", "tags": ["Disruption", "Performance", "IT", "Tech Support"]}, {"subject": "Concern Regarding Website Load Time", "body": "The marketing agency's website is encountering sporadic loading difficulties, which may be attributed to server congestion. Clearing the browser cache or switching to a different browser can often alleviate the issue.", "queue": "Technical Support", "priority": "low", "type": "Incident", "tags": ["Performance", "Network", "IT", "Tech Support"]}, {"subject": "Medical Data Encryption Faced Unexpected Issues", "body": "The security software experienced a glitch during the most recent update. It might be due to outdated dependencies or an incorrect configuration. Steps taken so far include restarting the systems, reviewing the logs, and validating the settings.", "queue": "General Inquiry", "priority": "low", "type": "Incident", "tags": ["Security", "Bug", "Crash", "Technical", "Maintenance", "Breach", "Documentation", "Resolution"]}, {"subject": "Problem with SaaS Platform Access", "body": "There was an unexpected outage that affected user access. Initial attempts at resolution, such as restarting the server, were unsuccessful.", "queue": "Service Outages and Maintenance", "priority": "high", "type": "Incident", "tags": ["Outage", "Disruption", "Recovery", "IT", "Tech Support"]}, {"subject": "Report of Security Incident Received", "body": "A security incident has been detected and is impacting the integrity of medical data.", "queue": "Human Resources", "priority": "low", "type": "Incident", "tags": ["Security", "Incident", "IT", "Tech Support"]}, {"subject": "Details on Integrating Elasticsearch 7.13 for SaaS Project Management", "body": "Could you provide more information on integrating Elasticsearch 7.13 for a scalable SaaS project management solution? I need to know the steps and requirements for a successful integration.", "queue": "Sales and Pre-Sales", "priority": "medium", "type": "Request", "tags": ["Feature", "Documentation", "IT", "Tech Support"]}, {"subject": "Issue with Recent Software Update", "body": "Project management features have been affected by the recent update. Compatibility problems with hardware products are suspected. I have already checked the software settings and reinstalled the drivers, but the issue still persists.", "queue": "Product Support", "priority": "low", "type": "Incident", "tags": ["Bug", "Performance", "Hardware", "Feature", "IT"]}, {"subject": "Problem with Data Analytics Tools", "body": "The data analytics tools are not functioning properly, which is hindering the optimization of investments. There have been instances of unexpected data loss and system crashes, which might be related to outdated software or hardware incompatibility issues.", "queue": "IT Support", "priority": "high", "type": "Incident", "tags": ["Technical", "Bug", "Crash", "Hardware", "Performance", "Resolution", "Incident"]}, {"subject": "Secure Hospital Data Management Solutions", "body": "Could you provide details on secure data management solutions for hospitals using Oracle Database 19c?", "queue": "Billing and Payments", "priority": "low", "type": "Request", "tags": ["Security", "IT", "Tech Support", "Feature"]}, {"subject": "Enhancing Investment Portfolio Management with Data Analytics", "body": "Hello, I require assistance with utilizing data analytics tools for investment portfolios.", "queue": "Returns and Exchanges", "priority": "medium", "type": "Request", "tags": ["Technical", "Finance", "Analytics", "Portfolio", "Support", "Guidance", "Documentation"]}, {"subject": "Investment Anomaly Identified", "body": "The investment forecasts are inconsistent owing to a discrepancy in the disposable income data. This might be due to the use of outdated consumer trend models. Steps taken so far include updating the software and recalibrating the algorithms.", "queue": "Customer Service", "priority": "low", "type": "Problem", "tags": ["Technical", "Analysis", "Forecast", "Model", "Discrepancy", "Inconsistency", "Investigation", "Adjustment"]}];
+
+  // ---- tiny in-browser TF-IDF, same formula as sklearn's default TfidfVectorizer ----
+  var STOPWORDS = new Set(["the","a","an","and","or","to","of","in","is","are","was","were",
+    "be","this","that","it","for","on","with","as","at","by","from","has","have","had",
+    "i","you","we","our","your","us","if","not","but","so","do","does","did","will",
+    "please","thank","thanks","could","would","can","may","might","been","being","there"]);
+
+  function tokenize(text) {
+    return text.toLowerCase().replace(/[^a-z0-9]+/g, " ").split(" ")
+      .filter(function (w) { return w.length > 1 && !STOPWORDS.has(w); });
+  }
+
+  function ticketText(t) { return t.subject + " " + t.body; }
+
+  function computeIdf(docsTokens) {
+    var n = docsTokens.length;
+    var df = new Map();
+    docsTokens.forEach(function (tokens) {
+      new Set(tokens).forEach(function (term) { df.set(term, (df.get(term) || 0) + 1); });
+    });
+    var idf = new Map();
+    df.forEach(function (count, term) { idf.set(term, Math.log((1 + n) / (1 + count)) + 1); });
+    return idf;
+  }
+
+  function vectorize(tokens, idf) {
+    var tf = new Map();
+    tokens.forEach(function (t) { tf.set(t, (tf.get(t) || 0) + 1); });
+    var vec = new Map();
+    tf.forEach(function (count, term) {
+      if (idf.has(term)) vec.set(term, count * idf.get(term));
+    });
+    var norm = 0;
+    vec.forEach(function (v) { norm += v * v; });
+    norm = Math.sqrt(norm) || 1;
+    vec.forEach(function (v, k) { vec.set(k, v / norm); });
+    return vec;
+  }
+
+  function cosine(a, b) {
+    var small = a.size < b.size ? a : b, large = small === a ? b : a;
+    var dot = 0;
+    small.forEach(function (v, k) { if (large.has(k)) dot += v * large.get(k); });
+    return dot;
+  }
+
+  function retrieveTopK(queryIndex, k) {
+    var pool = TICKETS.filter(function (_, i) { return i !== queryIndex; });
+    var poolIdx = TICKETS.map(function (_, i) { return i; }).filter(function (i) { return i !== queryIndex; });
+    var idf = computeIdf(pool.map(function (t) { return tokenize(ticketText(t)); }));
+    var poolVecs = pool.map(function (t) { return vectorize(tokenize(ticketText(t)), idf); });
+    var queryVec = vectorize(tokenize(ticketText(TICKETS[queryIndex])), idf);
+    var scored = poolVecs.map(function (v, i) { return { index: poolIdx[i], score: cosine(queryVec, v) }; });
+    scored.sort(function (a, b) { return b.score - a.score; });
+    return scored.slice(0, k);
+  }
+
+  // ---- prompt assembly, mirrors classify.py's build_prompt() ----
+  var SYSTEM_HEADER =
+    "You are a support-ticket classification assistant.\n" +
+    "Given a ticket's subject and body, predict its queue, priority, type, and tags.\n\n" +
+    "Valid queues: " + QUEUES.join(", ") + "\n" +
+    "Valid priorities: " + PRIORITIES.join(", ") + "\n" +
+    "Valid types: " + TYPES.join(", ") + "\n" +
+    "Tags: free-text labels describing the ticket's topic (e.g. \"Bug\", \"Billing\", \"Security\"). Use 2-8 tags.\n\n" +
+    "Below are similar past tickets with their real labels, followed by the new ticket to classify.\n";
+
+  function buildPrompt(queryIndex, neighbors) {
+    var parts = [SYSTEM_HEADER];
+    neighbors.forEach(function (n, i) {
+      var t = TICKETS[n.index];
+      parts.push(
+        "### Example " + (i + 1) + " (similarity " + n.score.toFixed(2) + ")\n" +
+        "Subject: " + t.subject + "\n" +
+        "Body: " + t.body + "\n" +
+        "-> Queue: " + t.queue + ", Priority: " + t.priority + ", Type: " + t.type +
+        ", Tags: [" + t.tags.join(", ") + "]\n"
+      );
+    });
+    var q = TICKETS[queryIndex];
+    parts.push(
+      "### Ticket to classify\n" +
+      "Subject: " + q.subject + "\n" +
+      "Body: " + q.body + "\n" +
+      "-> ?"
+    );
+    return parts.join("\n");
+  }
+
+  // ---- wire up the lab ----
+  var ticketSelect = document.getElementById("ticketSelect");
+  var kSlider = document.getElementById("kSlider");
+  var kValue = document.getElementById("kValue");
+  var resultsEl = document.getElementById("retrievalResults");
+  var promptEl = document.getElementById("promptPreview");
+
+  TICKETS.forEach(function (t, i) {
+    var opt = document.createElement("option");
+    opt.value = String(i);
+    opt.textContent = t.subject + " — " + t.queue;
+    ticketSelect.appendChild(opt);
+  });
+  ticketSelect.selectedIndex = 1;
+
+  function render() {
+    var qi = parseInt(ticketSelect.value, 10);
+    var k = parseInt(kSlider.value, 10);
+    kValue.textContent = String(k);
+
+    var top = retrieveTopK(qi, k);
+
+    resultsEl.innerHTML = "";
+    top.forEach(function (n) {
+      var t = TICKETS[n.index];
+      var li = document.createElement("li");
+      var pct = Math.max(2, Math.round(n.score * 100));
+      li.innerHTML =
+        '<div class="r-top"><span class="r-subject">' + t.subject + '</span>' +
+        '<span class="r-score">' + n.score.toFixed(3) + '</span></div>' +
+        '<div class="r-queue">' + t.queue + ' · ' + t.priority + ' · ' + t.type + '</div>' +
+        '<div class="r-bar"><div class="r-bar-fill" style="width:' + pct + '%"></div></div>';
+      resultsEl.appendChild(li);
+    });
+
+    promptEl.textContent = buildPrompt(qi, top);
+  }
+
+  ticketSelect.addEventListener("change", render);
+  kSlider.addEventListener("input", render);
+  render();
+})();
+</script>

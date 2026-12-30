@@ -1,0 +1,9 @@
+.DS_Store
+__pycache__/
+.venv/
+.env
+.claude/
+# Dataset is CC BY-NC 4.0: keep local, download separately
+data/
+# Contain text taken from the dataset: review before publishing
+eval_history.json
